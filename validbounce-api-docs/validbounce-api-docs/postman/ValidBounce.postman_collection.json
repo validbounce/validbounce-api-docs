@@ -1,0 +1,227 @@
+{
+  "info": {
+    "name": "ValidBounce Email Validation API",
+    "description": "Official Postman collection for the ValidBounce Email Validation API. Set base_url and api_key collection variables before sending requests. Never commit a real API key.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "https://validbounce.io/api/v1"
+    },
+    {
+      "key": "api_key",
+      "value": "vb_live_your_key_here"
+    },
+    {
+      "key": "job_id",
+      "value": "vb_your_job_id"
+    }
+  ],
+  "item": [
+    {
+      "name": "Account",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{api_key}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/account",
+          "host": ["{{base_url}}"],
+          "path": ["account"]
+        },
+        "description": "Get account email, remaining credits and per-email prices."
+      }
+    },
+    {
+      "name": "Upload list (POST /jobs)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{api_key}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": "list.csv",
+              "description": "TXT, CSV, TSV, XLSX or XLS list file (ZIP is not accepted)."
+            },
+            {
+              "key": "catchall",
+              "value": "on",
+              "type": "text",
+              "description": "on or off"
+            },
+            {
+              "key": "email_column",
+              "value": "",
+              "type": "text",
+              "description": "Optional CSV header name or 1-based column number"
+            }
+          ]
+        },
+        "url": {
+          "raw": "{{base_url}}/jobs",
+          "host": ["{{base_url}}"],
+          "path": ["jobs"]
+        },
+        "description": "Upload a list and start an asynchronous validation job. Max 10 unfinished files per account; 20 upload attempts/hour."
+      }
+    },
+    {
+      "name": "List recent jobs",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{api_key}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/jobs?limit=25",
+          "host": ["{{base_url}}"],
+          "path": ["jobs"],
+          "query": [
+            {
+              "key": "limit",
+              "value": "25"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Get job status",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{api_key}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/jobs/{{job_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["jobs", "{{job_id}}"]
+        }
+      }
+    },
+    {
+      "name": "Download valid results CSV",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{api_key}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/jobs/{{job_id}}/results/valid",
+          "host": ["{{base_url}}"],
+          "path": ["jobs", "{{job_id}}", "results", "valid"]
+        },
+        "description": "Result kinds: results, valid, invalid, catchall, unknown, duplicates, final."
+      }
+    },
+    {
+      "name": "Catch-all re-check (all)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{api_key}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/jobs/{{job_id}}/catchall-recheck",
+          "host": ["{{base_url}}"],
+          "path": ["jobs", "{{job_id}}", "catchall-recheck"]
+        }
+      }
+    },
+    {
+      "name": "Catch-all re-check (selected)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{api_key}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"emails\": [\"a@example.com\", \"b@example.org\"]\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/jobs/{{job_id}}/catchall-recheck",
+          "host": ["{{base_url}}"],
+          "path": ["jobs", "{{job_id}}", "catchall-recheck"]
+        }
+      }
+    },
+    {
+      "name": "Delete job files",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{api_key}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/jobs/{{job_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["jobs", "{{job_id}}"]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+site_name: ValidBounce API Docs
+site_description: Official developer documentation for the ValidBounce Email Validation API.
+site_url: https://validbounce.github.io/validbounce-api-docs/
+repo_url: https://github.com/validbounce/validbounce-api-docs
+repo_name: validbounce/validbounce-api-docs
+
+theme:
+  name: material
+  language: en
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+    - search.highlight
+  palette:
+    - scheme: default
+      primary: indigo
+      accent: teal
+    - scheme: slate
+      primary: indigo
+      accent: teal
+      toggle:
+        icon: material/brightness-6
+        name: Switch between light and dark mode
+
+nav:
+  - Overview: index.md
+  - Quickstart: quickstart.md
+  - Authentication: authentication.md
+  - Jobs: jobs.md
+  - Results: results.md
+  - Catch-all re-check: catchall-recheck.md
+  - Errors & limits: errors-limits.md
+  - Examples: examples.md
+  - OpenAPI specification: https://github.com/validbounce/validbounce-api-docs/blob/main/openapi.yaml
+  - Postman collection: https://github.com/validbounce/validbounce-api-docs/blob/main/postman/ValidBounce.postman_collection.json
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+
+strict: true

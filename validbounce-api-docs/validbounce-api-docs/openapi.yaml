@@ -1,0 +1,553 @@
+openapi: 3.0.3
+info:
+  title: ValidBounce Email Validation API
+  version: 1.0.0
+  description: |
+    Validate email lists asynchronously, track job progress, download categorized CSV
+    results and run catch-all re-checks.
+
+    **Authentication:** send `Authorization: Bearer vb_live_...` on every request.
+    Create and revoke API keys in the ValidBounce dashboard.
+
+    **Default limits:** 240 requests/minute per key, 20 upload attempts/hour per account,
+    max 10 unfinished files per account, one active validation file per account, max 50 MB
+    per upload and up to 100,000 records per file.
+  contact:
+    name: ValidBounce Support
+    email: admin@validbounce.io
+    url: https://validbounce.io
+  license:
+    name: Documentation - All rights reserved
+servers:
+  - url: https://validbounce.io/api/v1
+    description: Production
+security:
+  - bearerAuth: []
+tags:
+  - name: Account
+    description: Account and credit balance
+  - name: Jobs
+    description: Upload lists and manage validation jobs
+  - name: Results
+    description: Download categorized CSV results
+  - name: Catch-all re-check
+    description: Re-check catch-all addresses from a completed job
+paths:
+  /account:
+    get:
+      tags: [Account]
+      summary: Get account and credit balance
+      operationId: getAccount
+      responses:
+        "200":
+          description: Account details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  email:
+                    type: string
+                    format: email
+                  credits:
+                    type: integer
+                  cost_per_email:
+                    type: integer
+                  cost_per_catchall_recheck:
+                    type: integer
+              example:
+                email: you@company.com
+                credits: 1000
+                cost_per_email: 1
+                cost_per_catchall_recheck: 2
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /jobs:
+    post:
+      tags: [Jobs]
+      summary: Upload a list and start validation
+      operationId: createJob
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: ".txt, .csv, .tsv, .xlsx or .xls list file. ZIP is not accepted."
+                catchall:
+                  type: string
+                  enum: [on, off]
+                  default: "on"
+                  description: Enable or disable catch-all detection.
+                email_column:
+                  type: string
+                  description: CSV header name or 1-based column number. Auto-detected when omitted.
+      responses:
+        "202":
+          description: Job queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "402":
+          description: Not enough credits
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: insufficient_credits
+                  message: This file needs 20 credits and you have 5.
+        "429":
+          description: Rate limit, upload limit or queue limit reached
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds to wait before retrying
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                rate_limited:
+                  value:
+                    error:
+                      code: rate_limited
+                      message: Upload limit reached (20 per hour).
+                too_many_jobs:
+                  value:
+                    error:
+                      code: too_many_jobs
+                      message: You can have up to 10 files queued or validating at once. Wait for one to finish before adding more.
+    get:
+      tags: [Jobs]
+      summary: List recent jobs
+      operationId: listJobs
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+          description: Maximum number of jobs to return.
+      responses:
+        "200":
+          description: Recent jobs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  jobs:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Job"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /jobs/{job_id}:
+    parameters:
+      - $ref: "#/components/parameters/JobId"
+    get:
+      tags: [Jobs]
+      summary: Get one job
+      operationId: getJob
+      responses:
+        "200":
+          description: Job details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    delete:
+      tags: [Jobs]
+      summary: Delete all files for a finished job
+      operationId: deleteJob
+      responses:
+        "200":
+          description: Files deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    example: true
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Job is still running
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: still_running
+                  message: Wait for the validation to finish before deleting its files.
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /jobs/{job_id}/results/{kind}:
+    parameters:
+      - $ref: "#/components/parameters/JobId"
+      - name: kind
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [results, valid, invalid, catchall, unknown, duplicates, final]
+        description: Result category to download.
+    get:
+      tags: [Results]
+      summary: Download a CSV result file
+      operationId: downloadResult
+      responses:
+        "200":
+          description: CSV result file
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: Attachment filename
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Job not found, not owned by this account, or result not ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                not_found:
+                  value:
+                    error:
+                      code: not_found
+                      message: No such job.
+                not_ready:
+                  value:
+                    error:
+                      code: not_ready
+                      message: That result file is not available (yet).
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /jobs/{job_id}/catchall-recheck:
+    parameters:
+      - $ref: "#/components/parameters/JobId"
+    post:
+      tags: [Catch-all re-check]
+      summary: Re-check all or selected catch-all addresses
+      operationId: recheckCatchall
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                emails:
+                  type: array
+                  items:
+                    type: string
+                    format: email
+                  description: Selected catch-all addresses to re-check. Omit to re-check the whole catch-all category.
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                emails:
+                  type: string
+                  description: Space, comma or semicolon separated catch-all addresses. Omit to re-check all.
+      responses:
+        "202":
+          description: Re-check job queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "400":
+          description: Nothing to re-check or selected addresses are invalid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                nothing_to_check:
+                  value:
+                    error:
+                      code: nothing_to_check
+                      message: This file has no catch-all addresses.
+                nothing_selected:
+                  value:
+                    error:
+                      code: nothing_selected
+                      message: Select at least one catch-all address from this file.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "402":
+          description: Not enough credits
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Job state conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                already_done:
+                  value:
+                    error:
+                      code: already_done
+                      message: The catch-all re-check was already requested.
+                not_ready:
+                  value:
+                    error:
+                      code: not_ready
+                      message: Wait until the validation has finished.
+        "429":
+          $ref: "#/components/responses/RateLimited"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: API key
+      description: "Use `Authorization: Bearer vb_live_...` with an API key from your dashboard."
+  parameters:
+    JobId:
+      name: job_id
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Opaque job ID returned by POST /jobs (or the catch-all recheck endpoint).
+      example: vb_0123456789abcdef0123456789abcdef
+  responses:
+    BadRequest:
+      description: Invalid request or rejected file
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            missing_file:
+              value:
+                error:
+                  code: missing_file
+                  message: Upload a .txt, .csv, .tsv, .xlsx or .xls file in the 'file' field.
+            unsupported_type:
+              value:
+                error:
+                  code: unsupported_type
+                  message: Only .txt, .csv, .tsv, .xlsx and .xls files are accepted.
+            no_valid_emails:
+              value:
+                error:
+                  code: no_valid_emails
+                  message: No valid email addresses were found in that file. Check the format or email column and try again.
+    Unauthorized:
+      description: Missing, invalid, revoked or disabled API key
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: unauthorized
+              message: Invalid API key or API access is disabled.
+    NotFound:
+      description: Job not found or belongs to another account
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: not_found
+              message: No such job.
+    RateLimited:
+      description: Request rate limit exceeded
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: Seconds to wait before retrying
+        RateLimit-Limit:
+          schema:
+            type: integer
+        RateLimit-Remaining:
+          schema:
+            type: integer
+        RateLimit-Reset:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: rate_limited
+              message: "Too many requests: limit is 240 per minute."
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              example: insufficient_credits
+            message:
+              type: string
+              example: This file needs 20 credits and you have 5.
+    JobCounts:
+      type: object
+      properties:
+        total:
+          type: integer
+        unique:
+          type: integer
+        processed:
+          type: integer
+        remaining:
+          type: integer
+        valid:
+          type: integer
+        invalid:
+          type: integer
+        catch_all:
+          type: integer
+        unknown:
+          type: integer
+        duplicates_removed:
+          type: integer
+        malformed:
+          type: integer
+    RecheckSummary:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+        counts:
+          type: object
+          properties:
+            valid:
+              type: integer
+            invalid:
+              type: integer
+            catch_all:
+              type: integer
+            unknown:
+              type: integer
+        created_at:
+          type: number
+    Job:
+      type: object
+      properties:
+        id:
+          type: string
+          example: vb_0123456789abcdef0123456789abcdef
+        kind:
+          type: string
+          enum: [validate, recheck]
+        filename:
+          type: string
+        status:
+          type: string
+          enum: [QUEUED, PROCESSING, COMPLETED, FAILED, CANCELLED, DELETED, UNKNOWN]
+        note:
+          type: string
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+        created_at:
+          type: number
+        expires_at:
+          type: number
+          nullable: true
+        catchall_detection:
+          type: boolean
+        parent_id:
+          type: string
+          nullable: true
+        recheck_id:
+          type: string
+          nullable: true
+        credits_reserved:
+          type: integer
+        credits_charged:
+          type: integer
+          nullable: true
+        counts:
+          $ref: "#/components/schemas/JobCounts"
+        files:
+          type: array
+          items:
+            type: string
+        speed:
+          type: number
+        size_bytes:
+          type: integer
+        recheck:
+          allOf:
+            - $ref: "#/components/schemas/RecheckSummary"
+          nullable: true
+        can_recheck:
+          type: boolean
+        recheck_cost:
+          type: integer
+        can_delete:
+          type: boolean
+        can_retry:
+          type: boolean
+        downloads:
+          type: object
+          additionalProperties:
+            type: string
+        links:
+          type: object
+          properties:
+            self:
+              type: string
